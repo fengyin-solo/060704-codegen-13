@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useDiaryStore } from '@/stores/diary'
 import { useInventoryStore } from '@/stores/inventory'
@@ -9,6 +10,7 @@ import { DiaryState, STATE_NAMES, STATE_COLORS, ECHO_MOOD_NAMES, ECHO_MOOD_COLOR
 import type { TombstoneStyle, TimeEcho } from '@/types'
 import TimeEchoCard from '@/components/diary/TimeEchoCard.vue'
 
+const route = useRoute()
 const userStore = useUserStore()
 const diaryStore = useDiaryStore()
 const inventoryStore = useInventoryStore()
@@ -142,6 +144,36 @@ onMounted(() => {
   if (userStore.currentUser) {
     editTombstoneStyle.value = userStore.currentUser.tombstoneStyle
   }
+  autoSelectEcho()
+})
+
+function autoSelectEcho() {
+  const echoes = userEchoes.value
+  if (echoes.length === 0) {
+    selectedEchoId.value = null
+    return
+  }
+
+  const queryEchoId = route.query.echoId as string
+  if (queryEchoId) {
+    const found = echoes.find(e => e.id === queryEchoId)
+    if (found) {
+      selectedEchoId.value = queryEchoId
+      return
+    }
+  }
+
+  if (!selectedEchoId.value || !echoes.find(e => e.id === selectedEchoId.value)) {
+    selectedEchoId.value = echoes[0].id
+  }
+}
+
+watch(userEchoes, () => {
+  autoSelectEcho()
+}, { deep: true })
+
+watch(() => route.query.echoId, () => {
+  autoSelectEcho()
 })
 </script>
 

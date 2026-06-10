@@ -642,7 +642,7 @@ function handleGenerateEcho() {
             </button>
             <button
               class="flex-1 btn-pixel text-purple-400 border-purple-400"
-              @click="showEchoResult = false; generatedEcho = null; router.push('/user')"
+              @click="showEchoResult = false; router.push({ path: '/user', query: { echoId: generatedEcho.id } })"
             >
               前往查看
             </button>
