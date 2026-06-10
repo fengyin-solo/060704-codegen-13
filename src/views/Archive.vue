@@ -13,9 +13,12 @@ import {
   STATE_NAMES, 
   STATE_COLORS, 
   ARCHIVE_REASON_NAMES,
-  ArchiveReason
+  ArchiveReason,
+  ECHO_MOOD_NAMES,
+  ECHO_MOOD_COLORS,
+  ECHO_MOOD_ICONS
 } from '@/types'
-import type { ArchivedDiary } from '@/types'
+import type { ArchivedDiary, TimeEcho } from '@/types'
 
 const router = useRouter()
 const diaryStore = useDiaryStore()
@@ -34,6 +37,8 @@ const filterArchivedStart = ref<number | null>(null)
 const filterArchivedEnd = ref<number | null>(null)
 const filterRepairedStart = ref<number | null>(null)
 const filterRepairedEnd = ref<number | null>(null)
+const showEchoResult = ref(false)
+const generatedEcho = ref<TimeEcho | null>(null)
 
 const diaryTypes = computed(() => {
   return Array.from(pluginLoader.getDiaryTypes().entries()).map(([id, type]) => ({
@@ -219,6 +224,20 @@ function formatTime(timestamp: number | null): string {
 
 function goBack() {
   router.back()
+}
+
+const alreadyHasEcho = computed(() => {
+  if (!selectedArchivedId.value) return false
+  return diaryStore.hasTimeEcho(selectedArchivedId.value)
+})
+
+function handleGenerateEcho() {
+  if (!selectedArchivedId.value) return
+  const echo = diaryStore.createTimeEcho(selectedArchivedId.value)
+  if (echo) {
+    generatedEcho.value = echo
+    showEchoResult.value = true
+  }
 }
 </script>
 
@@ -454,6 +473,20 @@ function goBack() {
                 >
                   🔄 恢复档案
                 </button>
+                <button
+                  v-if="!alreadyHasEcho"
+                  class="flex-1 btn-pixel text-purple-400 border-purple-400"
+                  @click="handleGenerateEcho"
+                >
+                  🔊 生成回声
+                </button>
+                <button
+                  v-else
+                  class="flex-1 btn-pixel text-purple-300/50 border-purple-400/30"
+                  disabled
+                >
+                  🔊 已有回声
+                </button>
               </div>
             </div>
 
@@ -569,6 +602,50 @@ function goBack() {
                 <div class="font-vt323 text-lg">x{{ count }}</div>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="showEchoResult && generatedEcho" class="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+      <div class="bg-gray-900 rounded-lg border-2 border-purple-400 w-full max-w-lg">
+        <div class="p-6">
+          <h3 class="font-vt323 text-xl text-purple-400 glow-text mb-4">
+            🔊 时光回声已生成
+          </h3>
+
+          <div class="bg-gray-800/60 rounded-lg p-4 mb-4" :style="{ borderLeft: `3px solid ${ECHO_MOOD_COLORS[generatedEcho.mood]}` }">
+            <div class="flex items-center gap-2 mb-2">
+              <span class="text-lg">{{ ECHO_MOOD_ICONS[generatedEcho.mood] }}</span>
+              <span
+                class="px-2 py-0.5 rounded text-xs font-vt323"
+                :style="{ backgroundColor: ECHO_MOOD_COLORS[generatedEcho.mood] + '20', color: ECHO_MOOD_COLORS[generatedEcho.mood], border: `1px solid ${ECHO_MOOD_COLORS[generatedEcho.mood]}40` }"
+              >
+                {{ ECHO_MOOD_NAMES[generatedEcho.mood] }}
+              </span>
+            </div>
+            <p class="font-vt323 text-base leading-relaxed" :style="{ color: ECHO_MOOD_COLORS[generatedEcho.mood] + 'cc' }">
+              {{ generatedEcho.echoText }}
+            </p>
+          </div>
+
+          <p class="text-gray-400 font-vt323 text-sm mb-4">
+            这段回声已保存到你的个人中心，随时可以前往查看。
+          </p>
+
+          <div class="flex gap-3">
+            <button
+              class="flex-1 btn-pixel text-gray-400 border-gray-600"
+              @click="showEchoResult = false; generatedEcho = null"
+            >
+              继续浏览
+            </button>
+            <button
+              class="flex-1 btn-pixel text-purple-400 border-purple-400"
+              @click="showEchoResult = false; generatedEcho = null; router.push('/user')"
+            >
+              前往查看
+            </button>
           </div>
         </div>
       </div>

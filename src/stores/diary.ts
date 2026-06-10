@@ -3,11 +3,12 @@ import { ref, computed } from 'vue'
 import type { 
   Diary, DiaryState, PipelineStep, ArchivedDiary, ArchiveReason, 
   RepairRecord, User, GalleryHall, GallerySection, GalleryCategory,
-  Exhibit, DiarySchedule
+  Exhibit, DiarySchedule, TimeEcho
 } from '@/types'
 import { 
   DiaryState as DS, ArchiveReason as AR, 
-  GalleryCategory as GC, TIME_PERIOD_NAMES, TimePeriod 
+  GalleryCategory as GC, TIME_PERIOD_NAMES, TimePeriod,
+  EchoMood, ECHO_MOOD_NAMES, ECHO_MOOD_ICONS
 } from '@/types'
 import { storage } from '@/utils/storage'
 import { generateId } from '@/utils/id'
@@ -28,6 +29,7 @@ const getUserStore = () => {
 export const useDiaryStore = defineStore('diary', () => {
   const diaries = ref<Diary[]>([])
   const archivedDiaries = ref<ArchivedDiary[]>([])
+  const timeEchoes = ref<TimeEcho[]>([])
   const stateMachines = ref<Map<string, StateMachine>>(new Map())
 
   const currentUserDiaries = computed(() => {
@@ -45,6 +47,7 @@ export const useDiaryStore = defineStore('diary', () => {
   function init() {
     diaries.value = storage.getDiaries()
     archivedDiaries.value = storage.getArchivedDiaries()
+    timeEchoes.value = storage.getTimeEchoes()
     
     const userStore = getUserStore()
     if (userStore.currentUserId && diaries.value.length === 0 && archivedDiaries.value.length === 0) {
@@ -732,9 +735,113 @@ export const useDiaryStore = defineStore('diary', () => {
     }
   }
 
+  function determineMood(archived: ArchivedDiary): EchoMood {
+    const diaryType = pluginLoader.getDiaryType(archived.diary.type)
+    const typeName = diaryType?.id || archived.diary.type
+    
+    if (typeName === 'loveLetter') return EchoMood.WARM
+    if (typeName === 'nightmare') return EchoMood.MYSTERIOUS
+    if (archived.repairCount >= 3) return EchoMood.MELANCHOLY
+    if (archived.archiveReason === AR.SCHEDULED_ARCHIVE) return EchoMood.SERENE
+    if (archived.archiveReason === AR.DELETED) return EchoMood.MELANCHOLY
+    return EchoMood.SERENE
+  }
+
+  function generateEchoText(archived: ArchivedDiary, mood: EchoMood): string {
+    const diary = archived.diary
+    const lifespan = archived.archivedAt - diary.createdAt
+    const daysLived = Math.floor(lifespan / 100)
+    const moodIcon = ECHO_MOOD_ICONS[mood]
+    const moodName = ECHO_MOOD_NAMES[mood]
+
+    const excerpts = diary.content.text.length > 40
+      ? diary.content.text.substring(0, 40) + '...'
+      : diary.content.text
+
+    const templates: Record<EchoMood, string[]> = {
+      [EchoMood.WARM]: [
+        `${moodIcon} 「${diary.title}」在数字世界里存活了 ${daysLived} 个时间单位。那些温暖的文字虽然已经消逝，但余温仍在回响："${excerpts}"`,
+        `${moodIcon} 一段 ${daysLived} 时间单位的温柔旅程结束了。「${diary.title}」留下的回声是${moodName}的——"${excerpts}"`,
+        `${moodIcon} 曾经有人写下「${diary.title}」，它存活了 ${daysLived} 个时间单位后归于沉寂。最后的温度："${excerpts}"`
+      ],
+      [EchoMood.MELANCHOLY]: [
+        `${moodIcon} 「${diary.title}」在 ${daysLived} 个时间单位后归于虚无。被修复过 ${archived.repairCount} 次的它，最终没能逃脱命运："${excerpts}"`,
+        `${moodIcon} ${archived.repairCount} 次修复也没能挽留「${diary.title}」。${daysLived} 个时间单位的${moodName}回响："${excerpts}"`,
+        `${moodIcon} 每一次修复都是一次不舍的告别。「${diary.title}」在 ${daysLived} 个时间单位后被永久封存："${excerpts}"`
+      ],
+      [EchoMood.MYSTERIOUS]: [
+        `${moodIcon} 「${diary.title}」在 ${daysLived} 个时间单位里穿越了意识的深渊。它的回声充满${moodName}："${excerpts}"`,
+        `${moodIcon} 梦境的碎片被收集起来。「${diary.title}」的 ${daysLived} 时间单位旅程，留下${moodName}的回响："${excerpts}"`,
+        `${moodIcon} 在数字虚空中，「${diary.title}」游荡了 ${daysLived} 个时间单位。它的${moodName}回声："${excerpts}"`
+      ],
+      [EchoMood.SERENE]: [
+        `${moodIcon} 「${diary.title}」安静地度过了 ${daysLived} 个时间单位。${moodName}的回声如水面涟漪："${excerpts}"`,
+        `${moodIcon} 一切归于平静。「${diary.title}」在 ${daysLived} 个时间单位后被温柔封存，${moodName}地回响："${excerpts}"`,
+        `${moodIcon} 平凡而真实的 ${daysLived} 个时间单位。「${diary.title}」的${moodName}回响："${excerpts}"`
+      ]
+    }
+
+    const moodTemplates = templates[mood]
+    return moodTemplates[Math.floor(Math.random() * moodTemplates.length)]
+  }
+
+  function createTimeEcho(archivedId: string): TimeEcho | null {
+    const archived = archivedDiaries.value.find(ad => ad.id === archivedId)
+    if (!archived) return null
+
+    const existing = timeEchoes.value.find(e => e.archivedDiaryId === archivedId)
+    if (existing) return existing
+
+    const mood = determineMood(archived)
+    const echoText = generateEchoText(archived, mood)
+    const now = globalTimeline.getTime()
+    const lifespan = archived.archivedAt - archived.diary.createdAt
+
+    const echo: TimeEcho = {
+      id: generateId(),
+      archivedDiaryId: archivedId,
+      ownerId: archived.diary.ownerId,
+      echoText,
+      diaryTitle: archived.diary.title,
+      diaryType: archived.diary.type,
+      createdAt: now,
+      diaryCreatedAt: archived.diary.createdAt,
+      diaryArchivedAt: archived.archivedAt,
+      diaryLifespan: lifespan,
+      archiveReason: archived.archiveReason,
+      repairCount: archived.repairCount,
+      mood
+    }
+
+    timeEchoes.value.push(echo)
+    storage.saveTimeEchoes(timeEchoes.value)
+
+    return echo
+  }
+
+  function deleteTimeEcho(echoId: string): void {
+    timeEchoes.value = timeEchoes.value.filter(e => e.id !== echoId)
+    storage.saveTimeEchoes(timeEchoes.value)
+  }
+
+  function getTimeEchoesByUser(userId: string): TimeEcho[] {
+    return timeEchoes.value
+      .filter(e => e.ownerId === userId)
+      .sort((a, b) => b.createdAt - a.createdAt)
+  }
+
+  function hasTimeEcho(archivedId: string): boolean {
+    return timeEchoes.value.some(e => e.archivedDiaryId === archivedId)
+  }
+
+  function getTimeEchoByArchivedId(archivedId: string): TimeEcho | undefined {
+    return timeEchoes.value.find(e => e.archivedDiaryId === archivedId)
+  }
+
   return {
     diaries,
     archivedDiaries,
+    timeEchoes,
     currentUserDiaries,
     currentUserArchivedDiaries,
     publicDiaries,
@@ -759,6 +866,11 @@ export const useDiaryStore = defineStore('diary', () => {
     getExhibits,
     updateDiarySchedule,
     isDiaryVisibleToUser,
-    getDiaryScheduleStatus
+    getDiaryScheduleStatus,
+    createTimeEcho,
+    deleteTimeEcho,
+    getTimeEchoesByUser,
+    hasTimeEcho,
+    getTimeEchoByArchivedId
   }
 })

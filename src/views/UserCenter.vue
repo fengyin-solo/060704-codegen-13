@@ -5,8 +5,9 @@ import { useDiaryStore } from '@/stores/diary'
 import { useInventoryStore } from '@/stores/inventory'
 import { pluginLoader } from '@/engine/PluginLoader'
 import { globalTimeline } from '@/engine/Timeline'
-import { DiaryState, STATE_NAMES, STATE_COLORS } from '@/types'
-import type { TombstoneStyle } from '@/types'
+import { DiaryState, STATE_NAMES, STATE_COLORS, ECHO_MOOD_NAMES, ECHO_MOOD_COLORS, ECHO_MOOD_ICONS, ARCHIVE_REASON_NAMES } from '@/types'
+import type { TombstoneStyle, TimeEcho } from '@/types'
+import TimeEchoCard from '@/components/diary/TimeEchoCard.vue'
 
 const userStore = useUserStore()
 const diaryStore = useDiaryStore()
@@ -17,6 +18,8 @@ const editName = ref('')
 const editBio = ref('')
 const editIsPublic = ref(true)
 const editTombstoneStyle = ref('default')
+const selectedEchoId = ref<string | null>(null)
+const showEchoDeleteConfirm = ref(false)
 
 const tombstoneStyles = computed<TombstoneStyle[]>(() => {
   return Array.from(pluginLoader.getTombstones().values())
@@ -82,6 +85,57 @@ function saveEdit() {
 function getTombstonePreview(styleId: string): string {
   const style = pluginLoader.getTombstone(styleId)
   return style?.name || styleId
+}
+
+const userEchoes = computed(() => {
+  if (!userStore.currentUserId) return []
+  return diaryStore.getTimeEchoesByUser(userStore.currentUserId)
+})
+
+const selectedEcho = computed((): TimeEcho | null => {
+  if (!selectedEchoId.value) return null
+  return userEchoes.value.find(e => e.id === selectedEchoId.value) || null
+})
+
+const selectedEchoMoodColor = computed(() => {
+  if (!selectedEcho.value) return '#9ca3af'
+  return ECHO_MOOD_COLORS[selectedEcho.value.mood]
+})
+
+const selectedEchoMoodIcon = computed(() => {
+  if (!selectedEcho.value) return '🔊'
+  return ECHO_MOOD_ICONS[selectedEcho.value.mood]
+})
+
+const selectedEchoMoodName = computed(() => {
+  if (!selectedEcho.value) return ''
+  return ECHO_MOOD_NAMES[selectedEcho.value.mood]
+})
+
+const echoStats = computed(() => {
+  const moods = { warm: 0, melancholy: 0, mysterious: 0, serene: 0 }
+  userEchoes.value.forEach(e => { moods[e.mood]++ })
+  return moods
+})
+
+function handleSelectEcho(echoId: string) {
+  selectedEchoId.value = echoId
+}
+
+function handleDeleteEcho(echoId: string) {
+  selectedEchoId.value = echoId
+  showEchoDeleteConfirm.value = true
+}
+
+function confirmDeleteEcho() {
+  if (!selectedEchoId.value) return
+  diaryStore.deleteTimeEcho(selectedEchoId.value)
+  selectedEchoId.value = userEchoes.value[0]?.id || null
+  showEchoDeleteConfirm.value = false
+}
+
+function formatEchoTime(timestamp: number): string {
+  return `#${Math.floor(timestamp)}`
 }
 
 onMounted(() => {
@@ -341,6 +395,169 @@ onMounted(() => {
                 </p>
               </div>
             </div>
+          </div>
+        </div>
+
+        <div class="p-6 rounded-lg border-2 border-gray-700 bg-gray-800/50">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-vt323 text-xl text-diary-fresh glow-text">🔊 时光回声</h3>
+            <span class="text-gray-500 font-vt323 text-sm">{{ userEchoes.length }} 段回声</span>
+          </div>
+          <p class="text-gray-400 font-vt323 text-sm mb-4">
+            已归档的日记可以生成纪念回声，在这里反复查看那些曾经的记忆。
+          </p>
+
+          <div v-if="userEchoes.length === 0" class="text-center py-12 bg-gray-700/20 rounded-lg border border-gray-700 border-dashed">
+            <div class="text-5xl mb-3 opacity-40">🔊</div>
+            <p class="text-gray-500 font-vt323">暂无时光回声</p>
+            <p class="text-gray-600 text-sm font-vt323 mt-2">
+              前往旧档案馆，为已归档的日记生成回声
+            </p>
+          </div>
+
+          <div v-else class="space-y-4">
+            <div class="grid grid-cols-4 gap-3 mb-4">
+              <div class="text-center p-2 rounded bg-gray-700/30">
+                <div class="font-vt323 text-xl" style="color: #ff9f43">{{ echoStats.warm }}</div>
+                <div class="text-gray-500 font-vt323 text-xs">🔥 温暖</div>
+              </div>
+              <div class="text-center p-2 rounded bg-gray-700/30">
+                <div class="font-vt323 text-xl" style="color: #a29bfe">{{ echoStats.melancholy }}</div>
+                <div class="text-gray-500 font-vt323 text-xs">🌧️ 忧郁</div>
+              </div>
+              <div class="text-center p-2 rounded bg-gray-700/30">
+                <div class="font-vt323 text-xl" style="color: #6c5ce7">{{ echoStats.mysterious }}</div>
+                <div class="text-gray-500 font-vt323 text-xs">🔮 神秘</div>
+              </div>
+              <div class="text-center p-2 rounded bg-gray-700/30">
+                <div class="font-vt323 text-xl" style="color: #00cec9">{{ echoStats.serene }}</div>
+                <div class="text-gray-500 font-vt323 text-xs">🍃 宁静</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div class="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
+                <TimeEchoCard
+                  v-for="echo in userEchoes"
+                  :key="echo.id"
+                  :echo="echo"
+                  :selected="selectedEchoId === echo.id"
+                  @select="handleSelectEcho"
+                  @delete="handleDeleteEcho"
+                />
+              </div>
+
+              <div v-if="!selectedEcho" class="bg-gray-700/20 rounded-lg p-8 text-center border border-gray-700 border-dashed flex items-center justify-center min-h-[200px]">
+                <div>
+                  <div class="text-5xl mb-3 opacity-30">🔊</div>
+                  <p class="text-gray-500 font-vt323">选择一段回声查看详情</p>
+                </div>
+              </div>
+
+              <div v-else class="bg-gray-900/60 rounded-lg border-2 p-5" :style="{ borderColor: selectedEchoMoodColor + '60' }">
+                <div class="flex items-center gap-3 mb-4">
+                  <div
+                    class="w-12 h-12 rounded-lg flex items-center justify-center text-2xl"
+                    :style="{ backgroundColor: selectedEchoMoodColor + '20', border: `1px solid ${selectedEchoMoodColor}40` }"
+                  >
+                    {{ selectedEchoMoodIcon }}
+                  </div>
+                  <div>
+                    <h4 class="font-vt323 text-xl" :style="{ color: selectedEchoMoodColor }">
+                      {{ selectedEcho.diaryTitle }}
+                    </h4>
+                    <span
+                      class="px-2 py-0.5 rounded text-xs font-vt323"
+                      :style="{ backgroundColor: selectedEchoMoodColor + '20', color: selectedEchoMoodColor, border: `1px solid ${selectedEchoMoodColor}40` }"
+                    >
+                      {{ selectedEchoMoodName }}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="bg-gray-800/60 rounded-lg p-4 mb-4 time-echo-text">
+                  <p class="font-vt323 text-base leading-relaxed" :style="{ color: selectedEchoMoodColor + 'cc' }">
+                    {{ selectedEcho.echoText }}
+                  </p>
+                </div>
+
+                <div class="space-y-2 text-sm">
+                  <div class="flex justify-between font-vt323">
+                    <span class="text-gray-500">日记类型</span>
+                    <span class="text-gray-300">{{ pluginLoader.getDiaryType(selectedEcho.diaryType)?.name || '未知' }}</span>
+                  </div>
+                  <div class="flex justify-between font-vt323">
+                    <span class="text-gray-500">存活时长</span>
+                    <span class="text-gray-300">{{ Math.floor(selectedEcho.diaryLifespan / 100) }} 时间单位</span>
+                  </div>
+                  <div class="flex justify-between font-vt323">
+                    <span class="text-gray-500">归档原因</span>
+                    <span class="text-gray-300">{{ ARCHIVE_REASON_NAMES[selectedEcho.archiveReason] }}</span>
+                  </div>
+                  <div class="flex justify-between font-vt323">
+                    <span class="text-gray-500">修复次数</span>
+                    <span :class="selectedEcho.repairCount > 0 ? 'text-diary-gold' : 'text-gray-300'">
+                      {{ selectedEcho.repairCount > 0 ? `${selectedEcho.repairCount} 次` : '无' }}
+                    </span>
+                  </div>
+                  <div class="flex justify-between font-vt323">
+                    <span class="text-gray-500">回声生成</span>
+                    <span class="text-gray-300">{{ formatEchoTime(selectedEcho.createdAt) }}</span>
+                  </div>
+                  <div class="flex justify-between font-vt323">
+                    <span class="text-gray-500">日记创建</span>
+                    <span class="text-gray-300">{{ formatEchoTime(selectedEcho.diaryCreatedAt) }}</span>
+                  </div>
+                  <div class="flex justify-between font-vt323">
+                    <span class="text-gray-500">归档时间</span>
+                    <span class="text-gray-300">{{ formatEchoTime(selectedEcho.diaryArchivedAt) }}</span>
+                  </div>
+                </div>
+
+                <div class="mt-4 pt-4 border-t border-gray-700">
+                  <div class="h-1.5 bg-gray-700 rounded-full overflow-hidden">
+                    <div
+                      class="h-full transition-all duration-700"
+                      :style="{
+                        width: '100%',
+                        background: `linear-gradient(90deg, ${selectedEchoMoodColor}60, ${selectedEchoMoodColor})`
+                      }"
+                    />
+                  </div>
+                  <p class="text-center font-vt323 text-xs mt-2" :style="{ color: selectedEchoMoodColor + '80' }">
+                    回声永不消逝
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="showEchoDeleteConfirm" class="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+      <div class="bg-gray-900 rounded-lg border-2 border-red-500 w-full max-w-md">
+        <div class="p-6">
+          <h3 class="font-vt323 text-xl text-red-400 glow-text mb-4">
+            🗑️ 确认删除回声
+          </h3>
+          <p class="text-gray-300 font-vt323 mb-6">
+            确定要删除「{{ selectedEcho?.diaryTitle }}」的时光回声吗？<br/>
+            删除后无法恢复，但可以重新从档案生成。
+          </p>
+          <div class="flex gap-3">
+            <button
+              class="flex-1 btn-pixel text-gray-400 border-gray-600"
+              @click="showEchoDeleteConfirm = false"
+            >
+              取消
+            </button>
+            <button
+              class="flex-1 btn-pixel text-red-400 border-red-500"
+              @click="confirmDeleteEcho"
+            >
+              确认删除
+            </button>
           </div>
         </div>
       </div>

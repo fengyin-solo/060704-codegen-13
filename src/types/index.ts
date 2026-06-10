@@ -228,6 +228,50 @@ export enum TimePeriod {
   ALL = 'all'
 }
 
+export enum EchoMood {
+  WARM = 'warm',
+  MELANCHOLY = 'melancholy',
+  MYSTERIOUS = 'mysterious',
+  SERENE = 'serene'
+}
+
+export const ECHO_MOOD_NAMES: Record<EchoMood, string> = {
+  [EchoMood.WARM]: '温暖',
+  [EchoMood.MELANCHOLY]: '忧郁',
+  [EchoMood.MYSTERIOUS]: '神秘',
+  [EchoMood.SERENE]: '宁静'
+}
+
+export const ECHO_MOOD_COLORS: Record<EchoMood, string> = {
+  [EchoMood.WARM]: '#ff9f43',
+  [EchoMood.MELANCHOLY]: '#a29bfe',
+  [EchoMood.MYSTERIOUS]: '#6c5ce7',
+  [EchoMood.SERENE]: '#00cec9'
+}
+
+export const ECHO_MOOD_ICONS: Record<EchoMood, string> = {
+  [EchoMood.WARM]: '🔥',
+  [EchoMood.MELANCHOLY]: '🌧️',
+  [EchoMood.MYSTERIOUS]: '🔮',
+  [EchoMood.SERENE]: '🍃'
+}
+
+export interface TimeEcho {
+  id: string
+  archivedDiaryId: string
+  ownerId: string
+  echoText: string
+  diaryTitle: string
+  diaryType: string
+  createdAt: number
+  diaryCreatedAt: number
+  diaryArchivedAt: number
+  diaryLifespan: number
+  archiveReason: ArchiveReason
+  repairCount: number
+  mood: EchoMood
+}
+
 export const TIME_PERIOD_NAMES: Record<TimePeriod, string> = {
   [TimePeriod.TODAY]: '今日展品',
   [TimePeriod.WEEK]: '本周新品',
